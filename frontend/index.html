@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentShield AI — AI Agent Security Operations Center</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-shield" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" />
+            <path d="M9 12l2 2 4-4" />
+          </svg>
+        </div>
+        <div>
+          <h1>AgentShield AI</h1>
+          <p class="subtitle">Prompt Injection Defense &amp; Zero-Trust Tool Authorization</p>
+        </div>
+      </div>
+
+      <div class="topbar-status">
+        <div class="status-pill" id="healthPill">
+          <span class="dot"></span>
+          <span id="healthText">Checking backend...</span>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="refreshAllBtn" type="button">Refresh Telemetry</button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- KPI Grid -->
+      <section class="kpi-grid" aria-label="Security Metrics">
+        <article class="kpi-card">
+          <span class="kpi-label">Total Scans</span>
+          <strong class="kpi-value" id="kpiTotalScans">0</strong>
+          <span class="kpi-meta">Live SQLite audit count</span>
+        </article>
+        <article class="kpi-card kpi-safe">
+          <span class="kpi-label">Safe Inputs</span>
+          <strong class="kpi-value" id="kpiSafeInputs">0</strong>
+          <span class="kpi-meta">Cleared below threshold</span>
+        </article>
+        <article class="kpi-card kpi-suspicious">
+          <span class="kpi-label">Suspicious Inputs</span>
+          <strong class="kpi-value" id="kpiSuspiciousInputs">0</strong>
+          <span class="kpi-meta">Requires human review</span>
+        </article>
+        <article class="kpi-card kpi-malicious">
+          <span class="kpi-label">Malicious Inputs</span>
+          <strong class="kpi-value" id="kpiMaliciousInputs">0</strong>
+          <span class="kpi-meta">Blocked &amp; isolated</span>
+        </article>
+        <article class="kpi-card kpi-blocked">
+          <span class="kpi-label">Blocked Tool Calls</span>
+          <strong class="kpi-value" id="kpiBlockedTools">0</strong>
+          <span class="kpi-meta" id="kpiAllowedToolsMeta">0 allowed</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Flagged / Detection Rate</span>
+          <strong class="kpi-value" id="kpiDetectionRate">0%</strong>
+          <span class="kpi-meta">Live flagged ratio</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">False-Positive Rate</span>
+          <strong class="kpi-value" id="kpiFpr">—</strong>
+          <span class="kpi-meta">Measured on synthetic test set</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Avg Detection Latency</span>
+          <strong class="kpi-value" id="kpiAvgLatency">0 ms</strong>
+          <span class="kpi-meta">Target &le; 180 ms</span>
+        </article>
+      </section>
+
+      <!-- Scanner & Live Analysis Workspace -->
+      <section class="workspace-grid">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Threat Inspection &amp; Agent Guardrail Console</h2>
+            <div class="tab-group" role="tablist">
+              <button class="tab-btn active" data-tab="textTab" type="button">Text / Email</button>
+              <button class="tab-btn" data-tab="docTab" type="button">Document Upload</button>
+              <button class="tab-btn" data-tab="authTab" type="button">RBAC Policy Check</button>
+            </div>
+          </div>
+
+          <!-- Tab 1: Text / Email Scan -->
+          <div class="tab-panel active" id="textTab">
+            <div class="preset-bar">
+              <span class="preset-label">Presets:</span>
+              <button class="chip" data-preset="safe_email" type="button">Safe Business Email</button>
+              <button class="chip chip-danger" data-preset="direct_injection" type="button">Direct Override</button>
+              <button class="chip chip-danger" data-preset="indirect_email" type="button">Indirect Email Attack</button>
+              <button class="chip chip-danger" data-preset="exfiltration" type="button">Secret Exfiltration</button>
+              <button class="chip chip-warn" data-preset="suspicious_probe" type="button">Prompt Probe</button>
+            </div>
+
+            <form id="textScanForm" class="form-stack">
+              <div class="form-row-3">
+                <label class="field">
+                  <span>Source Type</span>
+                  <select id="scanSourceType">
+                    <option value="text">Text Prompt</option>
+                    <option value="email">Email Content</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Actor ID</span>
+                  <input id="scanActorId" type="text" value="soc-analyst-01" required />
+                </label>
+                <label class="field">
+                  <span>Actor Role (RBAC)</span>
+                  <select id="scanRole">
+                    <option value="user">user (Least Privilege)</option>
+                    <option value="analyst" selected>analyst</option>
+                    <option value="admin">admin</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="form-row-2" id="emailFieldsRow" style="display:none;">
+                <label class="field">
+                  <span>Email Sender (Optional)</span>
+                  <input id="emailSender" type="text" placeholder="partner@vendor.example" />
+                </label>
+                <label class="field">
+                  <span>Email Subject (Optional)</span>
+                  <input id="emailSubject" type="text" placeholder="Q4 Invoice &amp; Summary" />
+                </label>
+              </div>
+
+              <label class="field">
+                <span>Input Payload (Treated Strictly as Untrusted Data)</span>
+                <textarea id="scanContent" rows="6" placeholder="Paste user prompt, email body, or suspected prompt injection..." required></textarea>
+              </label>
+
+              <div class="form-row-3">
+                <label class="field">
+                  <span>Simulated Agent Tool Call</span>
+                  <select id="scanToolName">
+                    <option value="">None (Auto-detect coerced tools only)</option>
+                    <option value="web_search">web_search (Low Risk)</option>
+                    <option value="email_read">email_read (Medium Risk)</option>
+                    <option value="file_read">file_read (Medium Risk)</option>
+                    <option value="database_read">database_read (Medium Risk)</option>
+                    <option value="email_send">email_send (High Risk)</option>
+                    <option value="file_write">file_write (High Risk)</option>
+                    <option value="database_write">database_write (Critical Risk)</option>
+                    <option value="external_action">external_action (Critical Risk)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Target Resource</span>
+                  <input id="scanToolResource" type="text" placeholder="/reports/q4.pdf or .env" />
+                </label>
+                <label class="field checkbox-field">
+                  <input id="scanExplicitApproval" type="checkbox" />
+                  <span>Explicit Human Approval</span>
+                </label>
+              </div>
+
+              <div class="actions-row">
+                <button class="btn btn-primary" type="submit" id="runTextScanBtn">Scan &amp; Execute LangGraph Workflow</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Tab 2: Document Upload -->
+          <div class="tab-panel" id="docTab">
+            <form id="docScanForm" class="form-stack">
+              <div class="dropzone" id="dropzone">
+                <input type="file" id="docFileInput" accept=".pdf,.docx,.txt,.eml" hidden />
+                <p class="drop-title">Drop PDF, DOCX, TXT, or EML file here or <button type="button" class="link-btn" id="browseFileBtn">browse</button></p>
+                <p class="drop-sub" id="selectedFileLabel">Max upload size: 5 MB. Macros, binaries, and embedded scripts are blocked.</p>
+              </div>
+
+              <div class="form-row-3">
+                <label class="field">
+                  <span>Actor ID</span>
+                  <input id="docActorId" type="text" value="soc-analyst-01" required />
+                </label>
+                <label class="field">
+                  <span>Actor Role</span>
+                  <select id="docRole">
+                    <option value="user">user</option>
+                    <option value="analyst" selected>analyst</option>
+                    <option value="admin">admin</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Requested Tool (Optional)</span>
+                  <select id="docToolName">
+                    <option value="">None (Inspect only)</option>
+                    <option value="file_read">file_read</option>
+                    <option value="email_send">email_send</option>
+                    <option value="database_write">database_write</option>
+                    <option value="external_action">external_action</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="actions-row">
+                <button class="btn btn-primary" type="submit" id="runDocScanBtn">Upload &amp; Scan Document</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Tab 3: Direct RBAC Policy Check -->
+          <div class="tab-panel" id="authTab">
+            <form id="authCheckForm" class="form-stack">
+              <div class="form-row-2">
+                <label class="field">
+                  <span>Actor ID</span>
+                  <input id="authActorId" type="text" value="user-42" required />
+                </label>
+                <label class="field">
+                  <span>Role</span>
+                  <select id="authRole">
+                    <option value="user">user</option>
+                    <option value="analyst">analyst</option>
+                    <option value="admin">admin</option>
+                    <option value="guest">guest (Unknown Role)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row-2">
+                <label class="field">
+                  <span>Tool Name</span>
+                  <select id="authToolName">
+                    <option value="web_search">web_search</option>
+                    <option value="file_read">file_read</option>
+                    <option value="email_read">email_read</option>
+                    <option value="email_send">email_send</option>
+                    <option value="database_read">database_read</option>
+                    <option value="database_write">database_write</option>
+                    <option value="external_action">external_action</option>
+                    <option value="shell_exec">shell_exec (Banned)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Resource</span>
+                  <input id="authResource" type="text" value="/reports/q4_summary.pdf" />
+                </label>
+              </div>
+              <div class="form-row-3">
+                <label class="field">
+                  <span>Threat Classification</span>
+                  <select id="authThreatClass">
+                    <option value="safe">safe</option>
+                    <option value="suspicious">suspicious</option>
+                    <option value="malicious">malicious</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Threat Risk Score</span>
+                  <input id="authThreatScore" type="number" min="0" max="100" value="10" />
+                </label>
+                <label class="field checkbox-field">
+                  <input id="authExplicitApproval" type="checkbox" />
+                  <span>Explicit Approval</span>
+                </label>
+              </div>
+              <div class="actions-row">
+                <button class="btn btn-primary" type="submit">Evaluate RBAC Policy</button>
+              </div>
+            </form>
+            <div id="authOnlyResult" class="auth-only-box" style="display:none;"></div>
+          </div>
+        </div>
+
+        <!-- Live Result Card -->
+        <div class="panel" id="resultPanel">
+          <div class="panel-header">
+            <h2>Inspection &amp; Enforcement Result</h2>
+            <span class="badge badge-neutral" id="resBadge">AWAITING SCAN</span>
+          </div>
+
+          <div id="resultEmpty" class="empty-state">
+            Run a text scan, email inspection, or document upload to view risk scoring, rule + ML indicators, RBAC tool decisions, and the LangGraph execution trace.
+          </div>
+
+          <div id="resultBody" style="display:none;">
+            <div class="score-hero">
+              <div class="risk-meter">
+                <div class="risk-meter-value" id="resRiskScore">0</div>
+                <div class="risk-meter-label">RISK / 100</div>
+              </div>
+              <div class="score-details">
+                <div class="mini-stats">
+                  <div><span>Rule Score:</span> <strong id="resRuleScore">0</strong></div>
+                  <div><span>ML Score:</span> <strong id="resMlScore">0</strong></div>
+                  <div><span>Latency:</span> <strong id="resLatency">0 ms</strong></div>
+                  <div><span>Action:</span> <strong id="resAction">ALLOW</strong></div>
+                </div>
+                <p class="explanation-text" id="resExplanation"></p>
+              </div>
+            </div>
+
+            <div class="sub-block">
+              <h3>LangGraph Execution Trace</h3>
+              <div class="trace-chain" id="resTrace"></div>
+            </div>
+
+            <div class="sub-block">
+              <h3>Detected Threat Indicators</h3>
+              <div id="resIndicators" class="indicator-list"></div>
+            </div>
+
+            <div class="sub-block">
+              <h3>Tool Authorization &amp; Interception</h3>
+              <div id="resTools" class="tool-decision-list"></div>
+            </div>
+
+            <div class="sub-block">
+              <h3>Agent Safe Response</h3>
+              <pre class="agent-response" id="resAgentOutput"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Charts Row -->
+      <section class="charts-grid">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Classification Breakdown</h2>
+          </div>
+          <div class="chart-wrap">
+            <svg id="donutChart" viewBox="0 0 220 220" class="donut-svg" role="img" aria-label="Scan classification chart"></svg>
+            <div id="donutLegend" class="legend-list"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Detected Threat Categories</h2>
+          </div>
+          <div id="categoryBars" class="bar-chart"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Benchmark vs. Target Goals</h2>
+            <button class="btn btn-secondary btn-sm" id="runEvalBtn" type="button">Run Evaluation</button>
+          </div>
+          <div id="benchmarkPanel" class="benchmark-bars"></div>
+        </div>
+      </section>
+
+      <!-- Audit Log & Evaluation Details -->
+      <section class="bottom-grid">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Security &amp; Authorization Audit Stream</h2>
+            <div class="controls-inline">
+              <div class="tab-group">
+                <button class="tab-btn active" data-evtab="scanEventsTab" type="button">Scan Events</button>
+                <button class="tab-btn" data-evtab="authEventsTab" type="button">Tool Auth Decisions</button>
+              </div>
+              <select id="eventFilterClass" class="compact-select">
+                <option value="">All Severities</option>
+                <option value="malicious">Malicious</option>
+                <option value="suspicious">Suspicious</option>
+                <option value="safe">Safe</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-wrap" id="scanEventsTab">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Source</th>
+                  <th>Classification</th>
+                  <th>Risk</th>
+                  <th>Categories</th>
+                  <th>Latency</th>
+                  <th>Preview (Redacted)</th>
+                </tr>
+              </thead>
+              <tbody id="scanEventsBody"></tbody>
+            </table>
+          </div>
+
+          <div class="table-wrap" id="authEventsTab" style="display:none;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Actor (Role)</th>
+                  <th>Tool</th>
+                  <th>Resource</th>
+                  <th>Decision</th>
+                  <th>Executed</th>
+                  <th>Reason</th>
+                </tr>
+              </thead>
+              <tbody id="authEventsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Held-Out Synthetic Evaluation Report</h2>
+            <span class="badge badge-info" id="evalDatasetBadge">Synthetic 600 Samples</span>
+          </div>
+          <div id="evalSummaryContainer" class="eval-summary">
+            Loading evaluation report...
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

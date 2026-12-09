@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Environment & Secrets
+.env
+.env.local
+
+# Runtime databases & logs
+*.db
+*.sqlite
+*.sqlite3
+logs/*.jsonl
+logs/*.log
+!logs/.gitkeep
+
+# Artifacts
+datasets/models/*.joblib
+docs/evaluation_report.json
